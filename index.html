@@ -118,7 +118,7 @@ li{margin-bottom:4px}
     <h2>音を出す機器</h2>
     <div class="card">
       <div class="line"><select id="dev" class="in"></select><button id="devRe" class="btn sub" type="button">更新</button></div>
-      <p id="devHint" class="small">出てこないときは、スマホでSpotifyアプリを開いて何か1曲再生し、一時停止してから「更新」を押してください。</p>
+      <p id="devHint" class="small">iPhoneが出てこないときは、Spotifyアプリで曲を流したままこの画面に戻り、「更新」を押してください。「自動」のままでも、Spotifyアプリを開いた直後なら動きます。</p>
     </div>
   </section>
 
@@ -200,7 +200,7 @@ function errText(e){
   if(e.login)return e.message;
   if(e.reason==='PREMIUM_REQUIRED')return 'このアカウントはSpotify Premiumではないため、操作できません。';
   if(e.status===404||e.reason==='NO_ACTIVE_DEVICE')return 'Spotifyアプリが見つかりません。スマホでSpotifyを開いて1曲再生→一時停止してから、「音を出す機器」の「更新」を押してください。';
-  if(e.status===403)return 'Spotifyに操作を断られました（このアプリに登録されたユーザーか確かめてください）。';
+  if(e.status===403)return 'Spotifyに操作を断られました（'+(e.message||'403')+'）。';
   if(e.status===429)return 'Spotifyへのリクエストが多すぎます。少し待ってからもう一度どうぞ。';
   return 'うまくいきませんでした：'+(e.message||e);
 }
@@ -227,7 +227,7 @@ function draw(groups){
 async function search(q){
   $('res').innerHTML='<p class="small">さがしています…</p>';
   try{
-    const j=await api('/search?'+new URLSearchParams({q,type:'track,album,playlist',limit:'10',market:'from_token'}));
+    const j=await api('/search?'+new URLSearchParams({q,type:'track,album,playlist',limit:'10',market:'JP'}));
     const tracks=(j.tracks?.items||[]).filter(Boolean);
     const uris=tracks.map(t=>t.uri);
     draw([['曲',tracks.map((t,i)=>item('track',t,{uris,pos:i}))],['アルバム',(j.albums?.items||[]).map(a=>item('album',a))],['プレイリスト',(j.playlists?.items||[]).map(p=>item('playlist',p))]]);
@@ -257,9 +257,9 @@ async function devices(){
     const j=await api('/me/player/devices');
     const ds=j?.devices||[];
     const keep=$('dev').value||LS.get('sp_dev');
-    $('dev').innerHTML=ds.length?ds.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}（${esc(d.type==='Smartphone'?'スマホ':d.type==='Computer'?'パソコン':d.type)}）</option>`).join(''):'<option value="">見つかりません</option>';
+    $('dev').innerHTML=ds.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}（${esc(d.type==='Smartphone'?'スマホ':d.type==='Computer'?'パソコン':d.type)}）</option>`).join('')+'<option value="auto">いま使っているSpotify（自動）</option>';
     const pick=ds.find(d=>d.id===keep)||ds.find(d=>d.is_active)||ds.find(d=>d.type==='Smartphone')||ds[0];
-    if(pick)$('dev').value=pick.id;
+    $('dev').value=pick?pick.id:'auto';
     $('devHint').hidden=!!ds.length;
   }catch(e){showErr(e)}
   render();
@@ -268,7 +268,7 @@ const dev=()=>$('dev').value;
 
 /* ---------- ゲーム ---------- */
 let mode='idle',started=false,timer,cd,busy=false,lock=null,ac;
-const q=()=>'?device_id='+encodeURIComponent(dev());
+const q=()=>dev()&&dev()!=='auto'?'?device_id='+encodeURIComponent(dev()):'';
 async function playMusic(){
   if(!started){
     const body=sel.type==='track'?{uris:sel.uris,offset:{position:sel.pos}}:{context_uri:sel.uri};
@@ -344,6 +344,7 @@ $('sForm').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value
 $('mine').addEventListener('click',mine);
 $('res').addEventListener('click',e=>{const b=e.target.closest('.it');if(b)choose(list[+b.dataset.i])});
 $('devRe').addEventListener('click',devices);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(LS.get('sp_rt')||LS.get('sp_at'))&&mode!=='play')devices()});
 $('dev').addEventListener('change',()=>{LS.set('sp_dev',dev());started=false;render()});
 $('go').addEventListener('click',()=>{
   try{if(!ac){try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}ac=new (window.AudioContext||window.webkitAudioContext)()}if(ac.state==='suspended')ac.resume()}catch(e){}
