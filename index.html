@@ -37,10 +37,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #now{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.18);border-radius:999px;padding:6px 16px 6px 6px;max-width:100%}
 #now img{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:#0002}
 #now span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;font-size:15px}
+.wakeNote{margin:0;font-size:14px;font-weight:700;opacity:.9}
 .btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .big{min-height:64px;min-width:200px;padding:10px 28px;border:0;border-radius:999px;background:var(--yel);color:#3a2433;font-size:24px;font-weight:900;box-shadow:0 5px 0 #d9a800}
 .big:active{transform:translateY(3px);box-shadow:0 2px 0 #d9a800}
 .big:disabled{opacity:.5}
+.wake{display:inline-flex;align-items:center;text-decoration:none;background:var(--green);border-color:var(--green)}
 .ghost{min-height:64px;padding:10px 22px;border:3px solid #fff;border-radius:999px;background:transparent;color:#fff;font-size:18px;font-weight:700}
 #err{margin:0;background:#fff;color:#b0003a;border-radius:14px;padding:8px 14px;font-weight:700;font-size:15px;max-width:560px}
 </style>
@@ -61,8 +63,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   <p id="sub">下で曲をえらんでね</p>
   <div id="now" hidden><img id="nowImg" alt=""><span id="nowName"></span></div>
   <p id="err" hidden></p>
+  <p id="wakeNote" class="wakeNote" hidden>Spotifyが開いたら、左上の「◀」でこの画面に戻ってね</p>
   <div class="btns">
     <button id="go" class="big" type="button" disabled>スタート</button>
+    <a id="wake" class="ghost wake" href="spotify:" hidden>Spotifyを起こしてスタート</a>
     <button id="end" class="ghost" type="button" hidden>おわる</button>
   </div>
 </section>
@@ -261,13 +265,14 @@ async function devices(){
     const pick=ds.find(d=>d.id===keep)||ds.find(d=>d.is_active)||ds.find(d=>d.type==='Smartphone')||ds[0];
     $('dev').value=pick?pick.id:'auto';
     $('devHint').hidden=!!ds.length;
+    render();return ds;
   }catch(e){showErr(e)}
-  render();
+  render();return [];
 }
 const dev=()=>$('dev').value;
 
 /* ---------- ゲーム ---------- */
-let mode='idle',started=false,timer,cd,busy=false,lock=null,ac;
+let pending=false,mode='idle',started=false,timer,cd,busy=false,lock=null,ac;
 const q=()=>dev()&&dev()!=='auto'?'?device_id='+encodeURIComponent(dev()):'';
 async function playMusic(){
   if(!started){
@@ -293,6 +298,8 @@ function render(s){
   document.body.className=mode;
   const msg=$('msg'),sub=$('sub'),go=$('go');
   $('end').hidden=mode==='idle';
+  $('wake').hidden=mode!=='idle'||!sel||busy;
+  $('wakeNote').hidden=!pending;
   go.disabled=busy||!sel||!dev();
   if(mode==='idle'){msg.textContent='あそぼう！';sub.textContent=!sel?'下で曲をえらんでね':!dev()?'音を出す機器をえらんでね':'スタートを押すと音楽が流れるよ';go.textContent='スタート'}
   if(mode==='play'){msg.textContent='うごいて〜！';sub.textContent='音楽が止まったら、ピタッ！';go.textContent='いったん止める'}
@@ -344,7 +351,28 @@ $('sForm').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value
 $('mine').addEventListener('click',mine);
 $('res').addEventListener('click',e=>{const b=e.target.closest('.it');if(b)choose(list[+b.dataset.i])});
 $('devRe').addEventListener('click',devices);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(LS.get('sp_rt')||LS.get('sp_at'))&&mode!=='play')devices()});
+$('wake').addEventListener('click',()=>{
+  try{if(!ac){try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}ac=new (window.AudioContext||window.webkitAudioContext)()}}catch(e){}
+  pending=true;render();
+});
+async function wakeStart(){
+  pending=false;busy=true;render();$('sub').textContent='Spotifyをさがしています…';
+  let phone=null;
+  for(let i=0;i<4&&!phone;i++){
+    if(i)await new Promise(r=>setTimeout(r,1200));
+    const ds=await devices();
+    phone=ds.find(d=>d.type==='Smartphone')||ds.find(d=>d.is_active)||null;
+  }
+  busy=false;
+  if(phone){$('dev').value=phone.id;LS.set('sp_dev',phone.id)}
+  started=false;
+  play();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!(LS.get('sp_rt')||LS.get('sp_at')))return;
+  if(pending&&sel&&mode==='idle')wakeStart();
+  else if(mode!=='play')devices();
+});
 $('dev').addEventListener('change',()=>{LS.set('sp_dev',dev());started=false;render()});
 $('go').addEventListener('click',()=>{
   try{if(!ac){try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}ac=new (window.AudioContext||window.webkitAudioContext)()}if(ac.state==='suspended')ac.resume()}catch(e){}
