@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>音楽ストップゲーム（Spotify）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1420);--ink:light-dark(#3a2433,#f6e9f0);--pink:light-dark(#ff8fb1,#c9507a);--yel:#ffd23f;--teal:light-dark(#1f9aa6,#5fd0da);--green:#1db954;--night:#22337f;--card:light-dark(#fff3f7,#2a1f2e);--line:light-dark(#f3cddb,#4a3650)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif;overflow-x:clip}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="idle">
+
+<style>
+#stage{background:var(--pink);color:#fff;min-height:62vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px 16px 28px;text-align:center;transition:background .25s}
+#stage h1{margin:0;font-size:clamp(22px,5vw,30px);font-weight:900;line-height:1.1}
+#msg{margin:0;font-size:clamp(36px,11vw,68px);font-weight:900;line-height:1.05}
+#sub{margin:0;font-size:17px;font-weight:700;min-height:1.6em}
+#kid{width:min(40vw,190px);height:auto}
+.play #kid{animation:bop .5s ease-in-out infinite alternate}
+.play #armL{animation:wl .5s ease-in-out infinite alternate;transform-origin:70px 110px}
+.play #armR{animation:wr .5s ease-in-out infinite alternate;transform-origin:130px 110px}
+@keyframes bop{from{transform:translateY(0) rotate(-6deg)}to{transform:translateY(-14px) rotate(6deg)}}
+@keyframes wl{from{transform:rotate(20deg)}to{transform:rotate(-30deg)}}
+@keyframes wr{from{transform:rotate(-20deg)}to{transform:rotate(30deg)}}
+.stop #stage{background:var(--night)}
+.stop #msg{color:var(--yel);font-size:clamp(56px,18vw,120px)}
+.mOpen,.stop .mSmile{display:none}.stop .mOpen{display:inline}
+#now{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.18);border-radius:999px;padding:6px 16px 6px 6px;max-width:100%}
+#now img{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:#0002}
+#now span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;font-size:15px}
+.btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.big{min-height:64px;min-width:200px;padding:10px 28px;border:0;border-radius:999px;background:var(--yel);color:#3a2433;font-size:24px;font-weight:900;box-shadow:0 5px 0 #d9a800}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 #d9a800}
+.big:disabled{opacity:.5}
+.ghost{min-height:64px;padding:10px 22px;border:3px solid #fff;border-radius:999px;background:transparent;color:#fff;font-size:18px;font-weight:700}
+#err{margin:0;background:#fff;color:#b0003a;border-radius:14px;padding:8px 14px;font-weight:700;font-size:15px;max-width:560px}
+</style>
+<section id="stage">
+  <h1>音楽ストップゲーム</h1>
+  <svg id="kid" viewBox="0 0 200 200" aria-hidden="true">
+    <g id="armL"><path d="M70 110 L30 80" stroke="#fff" stroke-width="12" stroke-linecap="round"/></g>
+    <g id="armR"><path d="M130 110 L170 80" stroke="#fff" stroke-width="12" stroke-linecap="round"/></g>
+    <path d="M78 165 L70 192 M122 165 L130 192" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="100" cy="112" r="60" fill="#ffd23f"/>
+    <circle cx="80" cy="104" r="8" fill="#3a2433"/><circle cx="120" cy="104" r="8" fill="#3a2433"/>
+    <circle cx="66" cy="124" r="9" fill="#ff8fb1" opacity=".8"/><circle cx="134" cy="124" r="9" fill="#ff8fb1" opacity=".8"/>
+    <path class="mSmile" d="M86 128 Q100 142 114 128" stroke="#3a2433" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <ellipse class="mOpen" cx="100" cy="134" rx="9" ry="11" fill="#3a2433"/>
+    <path d="M100 52 Q96 36 108 30" stroke="#ff6f9a" stroke-width="7" fill="none" stroke-linecap="round"/>
+  </svg>
+  <p id="msg">あそぼう！</p>
+  <p id="sub">下で曲をえらんでね</p>
+  <div id="now" hidden><img id="nowImg" alt=""><span id="nowName"></span></div>
+  <p id="err" hidden></p>
+  <div class="btns">
+    <button id="go" class="big" type="button" disabled>スタート</button>
+    <button id="end" class="ghost" type="button" hidden>おわる</button>
+  </div>
+</section>
+
+<style>
+main{max-width:720px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:28px}
+h2{font-size:21px;margin:0 0 12px;line-height:1.2}
+.card{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:18px;display:grid;gap:14px}
+.card p{margin:0}
+.in{width:100%;min-height:48px;font-size:16px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
+.line{display:flex;gap:8px}
+.line .in{flex:1}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--teal);color:#fff;font-weight:700;flex:none}
+.btn.g{background:var(--green)}
+.btn.sub{background:transparent;color:var(--teal);border:2px solid var(--teal)}
+code{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;display:block;overflow-wrap:anywhere;font-size:14px}
+.small{font-size:14px;opacity:.8}
+ol{margin:0;padding-left:1.3em}
+li{margin-bottom:4px}
+</style>
+<main>
+  <section id="login" hidden>
+    <h2>はじめに：Spotifyにログイン</h2>
+    <div class="card">
+      <p>Spotifyの開発者サイトで作ったアプリの「Client ID」を入れて、ログインしてください。最初の1回だけです。</p>
+      <input id="cid" class="in" placeholder="Client ID（32文字の英数字）" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p class="small">開発者サイトの「Redirect URI」には、次のアドレスをそのまま登録します。</p>
+      <code id="ruri"></code>
+      <div class="line"><button id="copy" class="btn sub" type="button">アドレスをコピー</button><button id="loginBtn" class="btn g" type="button" style="flex:1">Spotifyでログイン</button></div>
+    </div>
+  </section>
+
+  <section id="app" hidden>
+    <style>
+    .res{display:grid;gap:6px}
+    .res h3{font-size:15px;margin:10px 0 2px;opacity:.75}
+    .it{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:14px;padding:6px 10px 6px 6px;min-height:60px}
+    .it img,.it i{width:46px;height:46px;border-radius:8px;object-fit:cover;flex:none;background:var(--line)}
+    .it b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .it small{display:block;font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .it div{flex:1}
+    .it.on{border-color:var(--green);background:color-mix(in srgb,var(--green) 14%,var(--bg))}
+    </style>
+    <h2>曲をえらぶ</h2>
+    <div class="card">
+      <form id="sForm" class="line"><input id="q" class="in" type="search" placeholder="曲名・アーティスト・「童謡」など" enterkeyhint="search"><button class="btn" type="submit">さがす</button></form>
+      <button id="mine" class="btn sub" type="button">自分のプレイリストを見る</button>
+      <div id="res" class="res"></div>
+    </div>
+  </section>
+
+  <section id="devBox" hidden>
+    <h2>音を出す機器</h2>
+    <div class="card">
+      <div class="line"><select id="dev" class="in"></select><button id="devRe" class="btn sub" type="button">更新</button></div>
+      <p id="devHint" class="small">出てこないときは、スマホでSpotifyアプリを開いて何か1曲再生し、一時停止してから「更新」を押してください。</p>
+    </div>
+  </section>
+
+  <section id="setBox" hidden>
+    <style>
+    .row label{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+    .row b{color:var(--teal);font-size:18px}
+    input[type=range]{width:100%;height:44px;accent-color:var(--teal)}
+    .chk{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px}
+    .chk input{width:24px;height:24px;accent-color:var(--teal)}
+    </style>
+    <h2>せってい</h2>
+    <div class="card">
+      <div class="row"><label for="min">音楽が流れる時間（みじかめ）<b id="minV"></b></label><input id="min" type="range" min="3" max="20" value="5"></div>
+      <div class="row"><label for="max">音楽が流れる時間（ながめ）<b id="maxV"></b></label><input id="max" type="range" min="3" max="30" value="12"></div>
+      <div class="row"><label for="hold">止まっている時間<b id="holdV"></b></label><input id="hold" type="range" min="2" max="10" value="4"></div>
+      <label class="chk"><input id="auto" type="checkbox" checked>止まったあと自動でつづける</label>
+      <label class="chk"><input id="snd" type="checkbox" checked>ストップのときに「ピピッ」と鳴らす</label>
+      <button id="logout" class="btn sub" type="button">Spotifyからログアウト</button>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const API='https://api.spotify.com/v1';
+const REDIRECT=location.origin+location.pathname.replace(/index\.html$/,'');
+const SCOPES='user-read-playback-state user-modify-playback-state playlist-read-private';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+
+/* ---------- ログイン ---------- */
+async function login(){
+  const id=$('cid').value.trim();
+  if(!/^[0-9a-f]{32}$/i.test(id)){showErr('Client IDは32文字の英数字です。もう一度確かめてください。');return}
+  LS.set('sp_cid',id);
+  const v=b64(crypto.getRandomValues(new Uint8Array(64)));
+  const st=b64(crypto.getRandomValues(new Uint8Array(16)));
+  LS.set('sp_ver',v);LS.set('sp_state',st);
+  const ch=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:id,response_type:'code',redirect_uri:REDIRECT,code_challenge_method:'S256',code_challenge:ch,scope:SCOPES,state:st});
+}
+async function tokenReq(p){
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(p)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error_description||j.error||'ログインに失敗しました');
+  LS.set('sp_at',j.access_token);LS.set('sp_exp',String(Date.now()+(j.expires_in-60)*1000));
+  if(j.refresh_token)LS.set('sp_rt',j.refresh_token);
+}
+async function callback(){
+  const q=new URLSearchParams(location.search);
+  if(!q.has('code')&&!q.has('error'))return;
+  history.replaceState(null,'',REDIRECT);
+  if(q.get('error')){showErr('ログインがキャンセルされました。');return}
+  if(q.get('state')!==LS.get('sp_state')){showErr('ログインをやり直してください。');return}
+  try{await tokenReq({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT,client_id:LS.get('sp_cid'),code_verifier:LS.get('sp_ver')})}
+  catch(e){showErr('ログインできませんでした：'+e.message)}
+  LS.del('sp_ver');LS.del('sp_state');
+}
+async function token(){
+  if(LS.get('sp_at')&&Date.now()<+LS.get('sp_exp'))return LS.get('sp_at');
+  if(LS.get('sp_rt')){try{await tokenReq({grant_type:'refresh_token',refresh_token:LS.get('sp_rt'),client_id:LS.get('sp_cid')});return LS.get('sp_at')}catch(e){}}
+  logout();const e=new Error('もう一度ログインしてください。');e.login=true;throw e;
+}
+function logout(){['sp_at','sp_rt','sp_exp'].forEach(LS.del);show()}
+async function api(path,opt={},retry=true){
+  const t=await token();
+  const h={Authorization:'Bearer '+t};if(opt.body)h['Content-Type']='application/json';
+  const r=await fetch(API+path,{...opt,headers:h});
+  if(r.status===401&&retry){LS.del('sp_at');return api(path,opt,false)}
+  const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null}catch(e){}
+  if(!r.ok){const e=new Error(j?.error?.message||('エラー '+r.status));e.status=r.status;e.reason=j?.error?.reason;throw e}
+  return j;
+}
+function errText(e){
+  if(typeof e==='string')return e;
+  if(e.login)return e.message;
+  if(e.reason==='PREMIUM_REQUIRED')return 'このアカウントはSpotify Premiumではないため、操作できません。';
+  if(e.status===404||e.reason==='NO_ACTIVE_DEVICE')return 'Spotifyアプリが見つかりません。スマホでSpotifyを開いて1曲再生→一時停止してから、「音を出す機器」の「更新」を押してください。';
+  if(e.status===403)return 'Spotifyに操作を断られました（このアプリに登録されたユーザーか確かめてください）。';
+  if(e.status===429)return 'Spotifyへのリクエストが多すぎます。少し待ってからもう一度どうぞ。';
+  return 'うまくいきませんでした：'+(e.message||e);
+}
+function showErr(e){const p=$('err');p.textContent=errText(e);p.hidden=false;clearTimeout(showErr.t);showErr.t=setTimeout(()=>p.hidden=true,9000)}
+
+/* ---------- 曲えらび ---------- */
+let list=[],sel=null;
+function item(type,o,extra={}){
+  if(!o)return null;
+  const img=(o.images||o.album?.images||[]).slice(-1)[0]?.url||(o.images||o.album?.images||[])[0]?.url||'';
+  const sub=type==='track'?o.artists?.map(a=>a.name).join('、'):type==='album'?'アルバム・'+(o.artists?.map(a=>a.name).join('、')||''):'プレイリスト・'+(o.owner?.display_name||'');
+  return {type,uri:o.uri,name:o.name,sub,img,...extra};
+}
+function draw(groups){
+  list=[];let h='';
+  for(const [title,items] of groups){
+    const ok=items.filter(Boolean);if(!ok.length)continue;
+    h+=`<h3>${esc(title)}</h3>`;
+    for(const it of ok){const i=list.push(it)-1;
+      h+=`<button class="it${sel&&sel.uri===it.uri?' on':''}" type="button" data-i="${i}">${it.img?`<img src="${esc(it.img)}" alt="" loading="lazy">`:'<i></i>'}<div><b>${esc(it.name)}</b><small>${esc(it.sub)}</small></div></button>`}
+  }
+  $('res').innerHTML=h||'<p class="small">見つかりませんでした。ことばを変えてみてください。</p>';
+}
+async function search(q){
+  $('res').innerHTML='<p class="small">さがしています…</p>';
+  try{
+    const j=await api('/search?'+new URLSearchParams({q,type:'track,album,playlist',limit:'10',market:'from_token'}));
+    const tracks=(j.tracks?.items||[]).filter(Boolean);
+    const uris=tracks.map(t=>t.uri);
+    draw([['曲',tracks.map((t,i)=>item('track',t,{uris,pos:i}))],['アルバム',(j.albums?.items||[]).map(a=>item('album',a))],['プレイリスト',(j.playlists?.items||[]).map(p=>item('playlist',p))]]);
+  }catch(e){$('res').innerHTML='';showErr(e)}
+}
+async function mine(){
+  $('res').innerHTML='<p class="small">読みこんでいます…</p>';
+  try{const j=await api('/me/playlists?limit=30');draw([['自分のプレイリスト',(j.items||[]).map(p=>item('playlist',p))]])}
+  catch(e){$('res').innerHTML='';showErr(e)}
+}
+function choose(it){
+  sel=it;started=false;
+  LS.set('sp_sel',JSON.stringify(it));
+  document.querySelectorAll('.it').forEach(b=>b.classList.toggle('on',list[+b.dataset.i]?.uri===it.uri));
+  showNow();render();
+}
+function showNow(){
+  $('now').hidden=!sel;
+  if(!sel)return;
+  $('nowName').textContent=sel.name;
+  if(sel.img)$('nowImg').src=sel.img;else $('nowImg').removeAttribute('src');
+}
+
+/* ---------- 機器 ---------- */
+async function devices(){
+  try{
+    const j=await api('/me/player/devices');
+    const ds=j?.devices||[];
+    const keep=$('dev').value||LS.get('sp_dev');
+    $('dev').innerHTML=ds.length?ds.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}（${esc(d.type==='Smartphone'?'スマホ':d.type==='Computer'?'パソコン':d.type)}）</option>`).join(''):'<option value="">見つかりません</option>';
+    const pick=ds.find(d=>d.id===keep)||ds.find(d=>d.is_active)||ds.find(d=>d.type==='Smartphone')||ds[0];
+    if(pick)$('dev').value=pick.id;
+    $('devHint').hidden=!!ds.length;
+  }catch(e){showErr(e)}
+  render();
+}
+const dev=()=>$('dev').value;
+
+/* ---------- ゲーム ---------- */
+let mode='idle',started=false,timer,cd,busy=false,lock=null,ac;
+const q=()=>'?device_id='+encodeURIComponent(dev());
+async function playMusic(){
+  if(!started){
+    const body=sel.type==='track'?{uris:sel.uris,offset:{position:sel.pos}}:{context_uri:sel.uri};
+    await api('/me/player/play'+q(),{method:'PUT',body:JSON.stringify(body)});
+    started=true;
+  }else await api('/me/player/play'+q(),{method:'PUT'});
+}
+const pauseMusic=()=>api('/me/player/pause'+q(),{method:'PUT'});
+function beep(){
+  if(!$('snd').checked)return;
+  try{
+    if(!ac){try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}ac=new (window.AudioContext||window.webkitAudioContext)()}
+    if(ac.state==='suspended')ac.resume();
+    const t=ac.currentTime+.02;
+    for(const s of [0,.22]){const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=1320;
+      g.gain.setValueAtTime(0,t+s);g.gain.linearRampToValueAtTime(.25,t+s+.01);g.gain.exponentialRampToValueAtTime(.001,t+s+.18);
+      o.connect(g);g.connect(ac.destination);o.start(t+s);o.stop(t+s+.2)}
+  }catch(e){}
+}
+async function wake(on){try{if(on&&!lock&&navigator.wakeLock)lock=await navigator.wakeLock.request('screen');if(!on&&lock){lock.release();lock=null}}catch(e){}}
+function render(s){
+  document.body.className=mode;
+  const msg=$('msg'),sub=$('sub'),go=$('go');
+  $('end').hidden=mode==='idle';
+  go.disabled=busy||!sel||!dev();
+  if(mode==='idle'){msg.textContent='あそぼう！';sub.textContent=!sel?'下で曲をえらんでね':!dev()?'音を出す機器をえらんでね':'スタートを押すと音楽が流れるよ';go.textContent='スタート'}
+  if(mode==='play'){msg.textContent='うごいて〜！';sub.textContent='音楽が止まったら、ピタッ！';go.textContent='いったん止める'}
+  if(mode==='stop'){msg.textContent='ストップ！';sub.textContent=$('auto').checked&&s?`あと ${s} びょう`:'うごいちゃダメだよ';go.textContent='つづける'}
+}
+async function play(){
+  clearTimeout(timer);clearInterval(cd);
+  busy=true;render();
+  try{await playMusic()}catch(e){busy=false;showErr(e);if(mode!=='stop')mode='idle';render();return}
+  busy=false;mode='play';render();wake(true);
+  const mn=+$('min').value,mx=Math.max(mn,+$('max').value);
+  timer=setTimeout(freeze,(mn+Math.random()*(mx-mn))*1000);
+}
+async function freeze(){
+  let s=+$('hold').value;
+  mode='stop';render(s);
+  try{await pauseMusic()}catch(e){showErr(e)}
+  beep();
+  if($('auto').checked)cd=setInterval(()=>{s--;if(s<=0){clearInterval(cd);play()}else render(s)},1000);
+}
+async function pauseGame(){
+  clearTimeout(timer);clearInterval(cd);
+  mode='stop';render(0);$('sub').textContent='つづけるを押すとはじまるよ';
+  try{await pauseMusic()}catch(e){showErr(e)}
+}
+async function quit(){
+  const was=mode;clearTimeout(timer);clearInterval(cd);
+  mode='idle';render();wake(false);
+  if(was==='play')try{await pauseMusic()}catch(e){}
+}
+
+/* ---------- 画面 ---------- */
+function show(){
+  const inn=!!LS.get('sp_rt')||!!LS.get('sp_at');
+  $('login').hidden=inn;
+  ['app','devBox','setBox'].forEach(i=>$(i).hidden=!inn);
+  $('ruri').textContent=REDIRECT;
+  $('cid').value=LS.get('sp_cid')||'';
+}
+function labels(){
+  $('minV').textContent=$('min').value+'びょう';$('maxV').textContent=$('max').value+'びょう';$('holdV').textContent=$('hold').value+'びょう';
+}
+function save(){LS.set('sp_set',JSON.stringify({min:$('min').value,max:$('max').value,hold:$('hold').value,auto:$('auto').checked,snd:$('snd').checked}))}
+
+$('loginBtn').addEventListener('click',login);
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(REDIRECT);$('copy').textContent='コピーしました'}catch(e){$('copy').textContent='長押しでコピーしてください'}});
+$('logout').addEventListener('click',()=>{quit();logout()});
+$('sForm').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value.trim();if(v){$('q').blur();search(v)}});
+$('mine').addEventListener('click',mine);
+$('res').addEventListener('click',e=>{const b=e.target.closest('.it');if(b)choose(list[+b.dataset.i])});
+$('devRe').addEventListener('click',devices);
+$('dev').addEventListener('change',()=>{LS.set('sp_dev',dev());started=false;render()});
+$('go').addEventListener('click',()=>{
+  try{if(!ac){try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}ac=new (window.AudioContext||window.webkitAudioContext)()}if(ac.state==='suspended')ac.resume()}catch(e){}
+  if(mode==='play')pauseGame();else play();
+});
+$('end').addEventListener('click',quit);
+$('min').addEventListener('input',()=>{if(+$('max').value<+$('min').value)$('max').value=$('min').value});
+$('max').addEventListener('input',()=>{if(+$('max').value<+$('min').value)$('min').value=$('max').value});
+$('setBox').addEventListener('input',()=>{labels();save()});
+$('setBox').addEventListener('change',save);
+
+try{const d=JSON.parse(LS.get('sp_set')||'null');if(d){$('min').value=d.min;$('max').value=d.max;$('hold').value=d.hold;$('auto').checked=d.auto;$('snd').checked=d.snd}}catch(e){}
+try{sel=JSON.parse(LS.get('sp_sel')||'null')}catch(e){}
+labels();showNow();
+
+(async()=>{
+  await callback();
+  show();render();
+  if(LS.get('sp_rt')||LS.get('sp_at'))devices();
+})();
+}
+</script>
+</body>
+</html>
